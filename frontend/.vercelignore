@@ -1,0 +1,5 @@
+node_modules/
+dist/
+.env*
+*.zip
+public/published-models-20261130/

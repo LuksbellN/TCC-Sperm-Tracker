@@ -1,0 +1,31 @@
+.project-home { max-width: 1320px; padding: clamp(34px, 6vw, 84px) clamp(20px, 5vw, 72px) 64px; }
+.project-hero { display: grid; grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr); align-items: center; gap: clamp(30px, 5vw, 72px); }
+.project-kicker { color: var(--accent-hover); font-size: .88rem; font-weight: 650; margin-bottom: 14px; }
+.project-intro h1 { font-size: clamp(2.05rem, 4.25vw, 3.75rem); line-height: 1.06; letter-spacing: -.048em; margin: 0 0 21px; font-weight: 650; text-wrap: balance; }
+.project-lead { color: var(--library-muted); font-size: clamp(1rem, 1.4vw, 1.16rem); line-height: 1.62; max-width: 52ch; }
+.project-cta { min-height: 46px; margin-top: 25px; padding-inline: 18px; font-size: .94rem; gap: 12px; }
+.project-figure { margin: 0; align-self: center; min-width: 0; }
+.project-figure img { display: block; width: 100%; height: auto; border-radius: 12px; background: #202a36; }
+.project-figure figcaption { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 5px 14px; padding-top: 10px; color: var(--library-muted); font-size: .83rem; line-height: 1.5; }
+.project-figure a { color: var(--accent-hover); text-decoration: underline; text-underline-offset: .2em; }
+.project-credits { display: grid; grid-template-columns: 1fr 1.25fr 1.18fr; column-gap: 24px; margin: clamp(30px, 5vw, 60px) 0 0; padding: 22px 0; border-block: 1px solid var(--library-line); }
+.project-credits dt { color: var(--library-muted); margin-bottom: 6px; font-size: .84rem; }
+.project-credits dd { margin: 0; line-height: 1.4; font-weight: 600; }
+.project-method { margin-top: clamp(34px, 5vw, 60px); }
+.project-method h2 { font-size: clamp(1.45rem, 2.8vw, 2.1rem); line-height: 1.2; letter-spacing: -.035em; }
+.project-method dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 19px 0 0; gap: 16px 30px; }
+.project-method dl > div { padding-top: 13px; border-top: 1px solid var(--library-line); }
+.project-method dt { font-weight: 650; line-height: 1.4; }
+.project-method dd { margin: 6px 0 0; color: var(--library-muted); line-height: 1.6; font-size: .93rem; }
+.header-actions .project-nav { min-height: 44px; display: inline-flex; align-items: center; color: var(--accent-hover); font-size: .85rem; white-space: nowrap; }
+.header-actions .project-nav:hover { text-decoration: underline; text-underline-offset: .2em; }
+@media (max-width: 820px) {
+  .project-hero { grid-template-columns: 1fr; }
+  .project-intro h1 { max-width: 24ch; }
+  .project-figure { max-width: 600px; }
+}
+@media (max-width: 580px) {
+  .project-home { padding-bottom: 40px; }
+  .project-credits, .project-method dl { grid-template-columns: 1fr; row-gap: 14px; }
+  .header-actions .project-nav-lab { display: none; }
+}

@@ -1,0 +1,35 @@
+{
+  "workspace_root": "../..",
+  "video_id": "82",
+  "class_ids": [
+    0
+  ],
+  "inputs": {
+    "detections_csv": "Data/videos/blobs/final/batch__20260921T034832637647Z/s052__blobs-simpleblob-nenhum-claro-margem-6__cfg-9f338a047d2c__20260921T034832637647Z/deteccoes.csv",
+    "frames_csv": "Data/videos/blobs/final/batch__20260921T034832637647Z/s052__blobs-simpleblob-nenhum-claro-margem-6__cfg-9f338a047d2c__20260921T034832637647Z/por_quadro.csv",
+    "video": "Data/tracked/VISEM_Tracking_Train_v4/Train/82/82.mp4",
+    "reference_dir": "Data/tracked/VISEM_Tracking_Train_v4/Train/82/labels_ftid"
+  },
+  "expected_metadata": {
+    "frame_count": 1500,
+    "width_px": 640,
+    "height_px": 480,
+    "fps": 50.0
+  },
+  "tracker": {
+    "name": "sort_style",
+    "iou_threshold": 0.3,
+    "max_age": 3,
+    "min_hits": 1
+  },
+  "evaluation": {
+    "clear_iou_threshold": 0.5,
+    "identity_iou_threshold": 0.5,
+    "hota_thresholds": "trackeval_default",
+    "do_preproc": false
+  },
+  "visualization": {
+    "trail_observations": 50
+  },
+  "output_root": "Sperm-Tracker/artifacts/runs"
+}
