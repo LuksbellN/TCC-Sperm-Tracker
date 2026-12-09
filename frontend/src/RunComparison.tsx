@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import PortalSelect from './PortalSelect'
 import { integer, percent, runLabel } from './results'
 import type { Detail, Metrics, Run } from './results'
-import { apiUrl } from './api'
+import { apiUrl, getJson } from './api'
 
 const scoreNames = ['HOTA', 'IDF1', 'MOTA'] as const
 const signed = new Intl.NumberFormat('pt-BR', {maximumFractionDigits:2, signDisplay:'exceptZero'})
@@ -31,10 +31,7 @@ export default function RunComparison({ active, runs, visible }: {active: Detail
   useEffect(() => {
     if (!visible || !alternativeId || other) return
     const abort = new AbortController()
-    fetch(apiUrl(`/api/runs/${encodeURIComponent(alternativeId)}`), {signal: abort.signal}).then(response => {
-      if (!response.ok) throw new Error()
-      return response.json() as Promise<Detail>
-    }).then(value => {
+    getJson<Detail>(apiUrl(`/api/runs/${encodeURIComponent(alternativeId)}`), abort.signal).then(value => {
       if (abort.signal.aborted) return
       if (!value.metrics) throw new Error()
       const loaded = value.metrics

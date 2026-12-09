@@ -21,13 +21,13 @@ export default function ExecutionResults({ detail, videoRuns, visible, frame, on
     {visible && <MetricSummary detail={detail}/>}
     <Results detail={detail} filter={type => onReview({type})}/>
     {visible && <ErrorTimeline rows={detail.timeline} frame={frame} fps={detail.fps} navigate={next => onReview({frame:next})}/>}
-    <details className="export-details">
+    {detail.downloads.length > 0 && <details className="export-details">
       <summary>Arquivos e identificação da execução</summary>
       <p className="execution-id">ID da execução <code>{detail.id}</code></p>
       <div className="downloads">{detail.downloads.map(name => <a key={name}
         href={apiUrl(`/api/runs/${encodeURIComponent(detail.id)}/downloads/${name}`)} download>
         {downloadLabels[name] ?? name}<span aria-hidden="true"> ↓</span>
       </a>)}</div>
-    </details>
+    </details>}
   </div>
 }

@@ -1,5 +1,6 @@
 import type { MouseEventHandler } from 'react'
 import trajectories from './visem-trajetorias.webp'
+import { published } from './api'
 
 export default function Home({ openLab }: { openLab: MouseEventHandler<HTMLAnchorElement> }) {
   return <main className="project-home" id="main-content" tabIndex={-1}>
@@ -29,7 +30,9 @@ export default function Home({ openLab }: { openLab: MouseEventHandler<HTMLAncho
       <dl>
         <div><dt>Detecções por quadro</dt><dd>O sistema recebe as caixas produzidas pelo detector e confere se correspondem às imagens do vídeo.</dd></div>
         <div><dt>Associação de trajetórias</dt><dd>Um rastreador inspirado no SORT usa Kalman e IoU para associar caixas entre quadros e manter os IDs.</dd></div>
-        <div><dt>Comparação com o VISEM</dt><dd>O TrackEval calcula MOTA, IDF1 e HOTA. O laboratório permite inspecionar as diferenças no quadro e simular novos parâmetros.</dd></div>
+        <div><dt>Comparação com o VISEM</dt><dd>O TrackEval calcula MOTA, IDF1 e HOTA. {published
+          ? 'Consulte as execuções publicadas e inspecione as diferenças no quadro original.'
+          : 'O laboratório permite inspecionar as diferenças no quadro e simular novos parâmetros.'}</dd></div>
       </dl>
     </section>
   </main>

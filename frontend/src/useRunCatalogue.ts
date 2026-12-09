@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { apiUrl, getJson, hasApi, hosted } from './api'
+import { apiUrl, getJson, hosted, published } from './api'
 import type { Run } from './results'
 import type { SimulationInput } from './Simulation'
 
@@ -15,7 +15,7 @@ export function useRunCatalogue(enabled: boolean) {
   const [catalogueError, setCatalogueError] = useState('')
 
   useEffect(() => {
-    if (!enabled || !hasApi) return
+    if (!enabled || published) return
     const abort = new AbortController()
     if (hosted) getJson<{writes: boolean}>(apiUrl('/api/capabilities'), abort.signal).then(value => {
       if (!abort.signal.aborted) setCanWrite(value.writes === true)
@@ -28,7 +28,6 @@ export function useRunCatalogue(enabled: boolean) {
 
   useEffect(() => {
     if (!enabled) return
-    if (!hasApi) { setCatalogueReady(true); return }
     const abort = new AbortController()
     setCatalogueError(''); setCatalogueReady(false)
     getJson<Catalogue>(apiUrl('/api/runs'), abort.signal).then(value => {

@@ -1,73 +1,42 @@
-# Publicação do Sperm-Tracker
+# Publicação do Sperm-Tracker no Vercel
 
-| Componente | Onde executar | Responsabilidade |
-|---|---|---|
-| `frontend/` | Vercel, projeto Vite | Biblioteca, visualização, comparação e interface de simulação |
-| `src/sperm_tracker/` | Python 3.12, CLI local ou serviço FastAPI em contêiner | Validação, rastreamento, avaliação e acesso às execuções |
-| Dados e vídeos | Volume do backend | Insumos científicos, resultados e vídeo original |
+A edição de consulta contém o frontend, os resultados avaliados e os vídeos originais correspondentes. O navegador reproduz os vídeos, desenha as trajetórias e permite abrir os quadros dos eventos. A publicação usa somente arquivos estáticos. Importação de ZIPs e simulações são funções do laboratório local.
 
-## Preparar a publicação
+## Preparar a edição de consulta
 
-1. Versionar código, testes, configurações de exemplo e arquivos de dependências. Usar `Sperm-Tracker` como raiz do repositório.
-2. Subir a API Python em HTTPS com um volume persistente. Importar pacotes portáveis ou reproduzir os resultados no ambiente que vai hospedá-los.
-3. Conectar a pasta `frontend` ao Vercel e configurar a URL da API de resultados do projeto.
-4. Validar a biblioteca, o vídeo, a avaliação e as opções de simulação com os dados aprovados para o ambiente.
-
-## GitHub
-
-Use `Sperm-Tracker` como raiz do Git. O projeto acadêmico, o vault e os dados originais ficam no diretório pai. O `.gitignore` exclui os ambientes locais, `.env`, vídeos, pacotes ZIP, resultados gerados e capturas de pesquisa. A imagem da página inicial é uma figura derivada de um quadro do VISEM-Tracking, com crédito no portal.
-
-Para conferir os arquivos que serão enviados antes do primeiro commit, rode na raiz do projeto:
+Na raiz do repositório, com Python 3.12, uv, Node.js 22 e as entradas do projeto disponíveis:
 
 ```powershell
-git status --short --untracked-files=all
+uv sync --locked
+npm --prefix frontend ci
+npm --prefix frontend run build:vercel -- --outDir ../.cache/publication-frontend
+uv run --locked sperm-tracker export-public --visem-root ../Data/tracked/VISEM_Tracking_Train_v4/Train --frontend .cache/publication-frontend --output-dir .cache/vercel-public/.vercel/output
 ```
 
-## API Python
+`--visem-root` aponta para a pasta que contém `<vídeo>/<vídeo>.mp4` da distribuição pública do VISEM-Tracking. O comando seleciona as execuções avaliadas com vídeo no catálogo local, confere o original pelo hash registrado e preserva somente os campos de consulta. Os identificadores da referência são renumerados dentro de cada execução.
 
-A API separada usa `sperm_tracker.web.hosted:app_from_env`. Ela monta o catálogo a partir dos arquivos disponíveis no volume. A rota `/api/health` serve como verificação do processo pelo provedor. Use uma instância com um processo Uvicorn se o ambiente também executar simulações, pois o estado de um trabalho em andamento fica em memória. Os resultados concluídos são persistidos no volume.
+A saída vai para `.cache/vercel-public/.vercel/output`, ignorada pelo Git. Para preparar outra versão, indique um diretório de saída novo com a mesma estrutura `.vercel/output`. A exportação verifica o limite de 100 MB usado nesta entrega.
 
-| Variável | Valor de exemplo | Uso |
-|---|---|---|
-| `SPERM_TRACKER_RUNS_DIR` | `/data/runs` | Pasta persistente dos resultados |
-| `SPERM_TRACKER_CONFIG_DIR` | `/data/configs` | Configurações de simulação locais ao backend |
-| `SPERM_TRACKER_FRONTEND_ORIGINS` | `https://seu-projeto.vercel.app` | Origens exatas do frontend. Separe múltiplas origens por vírgula. |
-| `SPERM_TRACKER_ALLOW_WRITES` | `0` | Modo de consulta por padrão. Use `1` numa instalação com acesso restrito para permitir importação e simulação. |
+## Enviar ao Vercel
 
-A configuração de origens CORS regula acesso pelo navegador. Em um ambiente com gravação, aplique autenticação no ingress ou mantenha o serviço em rede privada. O servidor local iniciado com `sperm-tracker serve` conserva o fluxo completo, com frontend e API no mesmo endereço.
-
-### Executar e carregar dados
-
-Na raiz, construa a imagem e crie o volume:
+Use um projeto Vercel de publicação por CLI. O commit versiona o código, e o deploy usa a pasta preparada na etapa anterior.
 
 ```powershell
-docker build -t sperm-tracker-api .
-docker volume create sperm-tracker-data
-docker run --rm -p 127.0.0.1:8000:8000 --mount type=volume,source=sperm-tracker-data,target=/data sperm-tracker-api
+vercel login
+vercel link --cwd .cache/vercel-public
+vercel deploy --prebuilt --cwd .cache/vercel-public
 ```
 
-No provedor de contêiner, exponha a porta `8000` por HTTPS, monte um volume em `/data` e configure a origem real do Vercel. O contêiner roda como UID `10001`, que precisa de acesso ao volume de resultados. Para habilitar simulações, prepare os configs e os respectivos CSVs, originais e anotações no volume. Os caminhos em `inputs` são resolvidos a partir de `workspace_root`, relativo ao arquivo de configuração.
-
-Para carregar uma execução existente, exporte **Baixar pacote** no portal local. Importe esse ZIP no ambiente de destino antes de iniciar a API:
+Selecione o projeto de destino no `vercel link`. Confira na URL de preview o catálogo, as métricas, o vídeo, o avanço de quadros e a inspeção dos eventos. Para publicar no domínio de produção, execute:
 
 ```powershell
-$packages = (Resolve-Path .\pacotes).Path
-docker run --rm --mount type=volume,source=sperm-tracker-data,target=/data --mount "type=bind,source=$packages,target=/pacotes,readonly" sperm-tracker-api sperm-tracker import --bundle /pacotes/video13.zip --runs-dir /data/runs
+vercel deploy --prebuilt --prod --cwd .cache/vercel-public
 ```
 
-Em uma instalação sem contêiner, use `uv run --locked sperm-tracker import --bundle <arquivo.zip> --runs-dir <pasta>`. A importação verifica a proveniência, registra os caminhos do novo ambiente e preserva os hashes dos insumos registrados para a comparação entre execuções. Para resultados maiores que o limite de 128 MiB por pacote, execute o rastreamento e a avaliação diretamente no backend com seus insumos montados.
+A configuração em `frontend/vercel.json` desativa o deploy automático para projetos Git com raiz `frontend`, pois o checkout inclui somente o código. O deploy prebuilt envia os arquivos preparados e os cabeçalhos de segurança do pacote. [Vercel Build Output API](https://vercel.com/docs/build-output-api) · [Deploy prebuilt](https://vercel.com/docs/cli/deploy#prebuilt).
 
-## Vercel
+## Dados publicados
 
-1. Importe o repositório pelo painel do Vercel e selecione **Root Directory → `frontend`**.
-2. O arquivo `frontend/vercel.json` configura Vite, `npm run build:vercel` e saída `dist`. Selecione Node.js 22.x.
-3. Configure `VITE_API_BASE_URL` com a origem HTTPS do backend, sem o sufixo `/api`. Cadastre a URL final do frontend em `SPERM_TRACKER_FRONTEND_ORIGINS` na API.
-4. Faça o deploy e confira **Visualização** e **Resultados** com um vídeo de demonstração.
+Os vídeos originais do VISEM-Tracking (CC BY 4.0), as imagens de abertura, as trajetórias, as métricas e os eventos de consulta ficam acessíveis aos visitantes da edição publicada. O exportador gera somente esse acervo, sem ZIPs de execução, CSVs do detector, manifestos locais, caminhos de origem ou credenciais.
 
-Os valores `VITE_*` ficam visíveis no navegador. Use-os para endereços e mantenha credenciais no ambiente do servidor.
-
-## Vídeos e arquivos de avaliação
-
-Use o volume da API para o vídeo original vinculado a uma execução. A API verifica o hash do arquivo antes de exibi-lo e serve vídeo com solicitações por intervalo, essenciais para avançar na reprodução. Os insumos usados por OpenCV, pelo rastreador e pela avaliação precisam estar acessíveis ao backend.
-
-Vercel suporta FastAPI em Functions. A instalação atual do rastreador usa arquivos persistentes e estado de simulação em processo. Uma migração dessa execução para Functions exigiria mover o estado e a fila para serviços persistentes e verificar os limites de duração e pacote. [Python no Vercel](https://vercel.com/docs/functions/runtimes/python) · [Vite no Vercel](https://vercel.com/docs/frameworks/frontend/vite) · [Armazenamento de vídeos no Vercel Blob](https://vercel.com/docs/vercel-blob/public-storage).
+O laboratório local continua disponível com `uv run --locked sperm-tracker serve`, após compilar a edição local com `npm --prefix frontend run build`. [Guia do laboratório](08-interface-web.md).

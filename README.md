@@ -48,4 +48,4 @@ npm --prefix frontend test
 npm --prefix frontend run build:vercel -- --outDir ../.cache/vercel-dist
 ```
 
-O Git inclui código, testes, configurações e guias. Os vídeos e os resultados gerados ficam no armazenamento local. [Arquitetura](docs/01-arquitetura.md) · [Publicação no GitHub e no Vercel](docs/16-publicacao.md).
+O Git inclui código, testes, configurações e guias. A edição de consulta no Vercel usa uma cópia estática das execuções avaliadas e dos vídeos VISEM correspondentes, preparada na máquina local. [Arquitetura](docs/01-arquitetura.md) · [Preparar e publicar no Vercel](docs/16-publicacao.md).

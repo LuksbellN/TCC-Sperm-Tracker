@@ -24,6 +24,11 @@ def main(argv: list[str] | None = None) -> int:
     import_command = commands.add_parser("import", help="Load a portable result ZIP into a results directory")
     import_command.add_argument("--bundle", type=Path, required=True)
     import_command.add_argument("--runs-dir", type=Path, required=True)
+    publish = commands.add_parser("export-public", help="Prepare a static, read-only Vercel deployment")
+    publish.add_argument("--runs-dir", type=Path, default=project_root / "artifacts/runs")
+    publish.add_argument("--visem-root", type=Path, required=True, help="Directory with public VISEM originals, by video ID")
+    publish.add_argument("--frontend", type=Path, required=True, help="Compiled Vercel frontend directory")
+    publish.add_argument("--output-dir", type=Path, required=True, help="New .vercel/output directory")
     evaluation = commands.add_parser("evaluate", help="Evaluate saved trajectories against VISEM class-0 reference")
     evaluation.add_argument("--run-dir", type=Path, required=True)
     evaluation.add_argument("--output-dir", type=Path, help="New evaluation directory; existing paths are never overwritten")
@@ -35,6 +40,17 @@ def main(argv: list[str] | None = None) -> int:
         subcommand.add_argument("--config", type=Path, required=True)
         subcommand.add_argument("--output-dir", type=Path, help="New run directory; existing paths are never overwritten")
     args = parser.parse_args(argv)
+    if args.command == "export-public":
+        from sperm_tracker.web.publication import build_publication
+        from sperm_tracker.web.store import RunStore
+
+        try:
+            result = build_publication(RunStore(args.runs_dir), args.visem_root, args.frontend, args.output_dir)
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            print(f"Publication error: {error}", file=sys.stderr)
+            return 2
+        print(json.dumps(result))
+        return 0
     if args.command == "import":
         from sperm_tracker.web.packages import MAX_COMPRESSED, import_bundle
         from sperm_tracker.web.store import RunStore

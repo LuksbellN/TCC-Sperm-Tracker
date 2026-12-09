@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { Pipeline, EventDetail, integer, eventNames, shortEventNames, videoTime, percent, runLabel } from './results'
 import type { Track, Detail, EventRow } from './results'
@@ -9,13 +9,15 @@ import PortalSelect from './PortalSelect'
 import ImportDialog from './ImportDialog'
 import type { ImportedResult } from './ImportDialog'
 import type { PlaybackData, TrailLength } from './playback'
+import { buildTrailIndex, observationsAt } from './playback'
 import Simulation from './Simulation'
 import ExecutionResults from './ExecutionResults'
 import Home from './Home'
 import ExecutionSkeleton, { FrameSkeleton } from './ExecutionSkeleton'
 import ReviewDialog from './ReviewDialog'
 import type { ReviewTarget } from './ReviewDialog'
-import { apiUrl, getJson } from './api'
+import { apiUrl, getJson, published } from './api'
+import { frameImage, videoUrl } from './resultMedia'
 import { useRunCatalogue } from './useRunCatalogue'
 import ufuLogo from './logo-ufu.svg?url'
 
@@ -40,11 +42,12 @@ const viewerScores = [
   ['IDF1', 'Consistência dos IDs'],
   ['HOTA', 'Detecção e associação'],
 ] as const
-const workspaceTabs = [
+const allWorkspaceTabs = [
   ['viewer', 'Visualização'], ['simulation', 'Simulação'], ['results', 'Resultados'],
   ['method', 'Método'],
 ] as const
-type View = typeof workspaceTabs[number][0]
+type View = typeof allWorkspaceTabs[number][0]
+const workspaceTabs = allWorkspaceTabs.filter(([key]) => !published || key !== 'simulation')
 
 function isLabLocation() {
   return new URLSearchParams(window.location.search).get('area') === 'laboratorio'
@@ -88,6 +91,7 @@ export default function App() {
   const [eventType, setEventType] = useState('')
   const [offset, setOffset] = useState(0)
   const [events, setEvents] = useState<EventPage | null>(null)
+  const publishedEvents = useRef<{ id: string; rows: EventRow[] } | null>(null)
   const [eventError, setEventError] = useState('')
   const [selectedEvent, setSelectedEvent] = useState<EventRow | null>(null)
   const [reference, setReference] = useState(true)
@@ -116,7 +120,9 @@ export default function App() {
   const localView = view === 'viewer' || view === 'results' || view === 'method'
   const focusedEvent = selectedEvent?.frame_id === frame ? selectedEvent : null
   const sequence = playback?.id === active?.id ? playback?.data : null
-  const loadPlayback = view === 'viewer' && Boolean(painted?.image) && !sequence
+  const publishedSequence = published ? sequence : null
+  const publishedTrails = useMemo(() => publishedSequence && buildTrailIndex(publishedSequence.frames), [publishedSequence])
+  const loadPlayback = view === 'viewer' && (published || Boolean(painted?.image)) && !sequence
 
   useEffect(() => {
     function onPopState() {
@@ -152,33 +158,49 @@ export default function App() {
             data.width !== active.width || data.height !== active.height || data.fps !== active.fps)
           throw new Error('Dados de reprodução incompatíveis com a execução.')
         setPlayback({id:active.id, data})
-      }).catch(reason => {if (!abort.signal.aborted) setPlaybackError(reason.message)})
+      }).catch(reason => {
+        if (abort.signal.aborted) return
+        setPlaybackError(reason.message)
+        if (published) setFrameError(reason.message)
+      })
     return () => abort.abort()
   }, [active, loadPlayback, reload])
 
   useEffect(() => {
     const abort = new AbortController()
     let imageUrl: string | undefined
-    if (!active || playing) return
+    if (!active || playing || (published && (!publishedSequence || !publishedTrails))) return
     setLoadingFrame(true); setFrameError('')
     const base = apiUrl(`/api/runs/${encodeURIComponent(active.id)}/frames/${frame}`)
-    const image = active.video_available ? fetch(`${base}/image`, { signal: abort.signal }).then(async response => {
-      if (!response.ok) throw new Error('Não foi possível abrir a imagem original. Vídeo original indisponível para esta consulta.')
-      return response.blob()
-    }) : Promise.resolve(null)
-    Promise.all([getJson<Frame>(`${base}${trailLength === 'all' ? '?trail_length=all' : ''}`, abort.signal), image]).then(([data, blob]) => {
+    const image = active.video_available ? frameImage(active, frame, abort.signal) : Promise.resolve(null)
+    const frameData = publishedSequence && publishedTrails ? Promise.resolve({
+      frame_id: frame, timestamp_s: frame / active.fps,
+      observations: observationsAt(publishedSequence.frames, publishedTrails, frame, trailLength),
+      event_counts: active.timeline?.[frame] ?? null,
+    }) : getJson<Frame>(`${base}${trailLength === 'all' ? '?trail_length=all' : ''}`, abort.signal)
+    Promise.all([frameData, image]).then(([data, blob]) => {
       if (abort.signal.aborted) return
       imageUrl = blob ? URL.createObjectURL(blob) : undefined
       setPainted({ ...data, image: imageUrl ?? null }); setLoadingFrame(false)
     }).catch(reason => { if (!abort.signal.aborted) { setFrameError(reason.message); setLoadingFrame(false) } })
     return () => { abort.abort(); if (imageUrl) URL.revokeObjectURL(imageUrl) }
-  }, [active, frame, reload, playing, trailLength])
+  }, [active, frame, reload, playing, trailLength, publishedSequence, publishedTrails])
 
   useEffect(() => {
     const abort = new AbortController()
     setEvents(null); setEventError('')
     if (active && tab === 'events' && active.metrics && !playing) {
-      getJson<EventPage>(apiUrl(`/api/runs/${encodeURIComponent(active.id)}/events?limit=40&offset=${offset}${eventType ? `&event=${eventType}` : ''}${onlyFrame ? `&frame_id=${frame}` : ''}`), abort.signal)
+      const base = `/api/runs/${encodeURIComponent(active.id)}/events` as const
+      const saved = publishedEvents.current
+      const page = published
+        ? (saved?.id === active.id ? Promise.resolve(saved.rows) : getJson<EventRow[]>(apiUrl(base), abort.signal)).then(rows => {
+            abort.signal.throwIfAborted()
+            publishedEvents.current = {id: active.id, rows}
+            const selected = rows.filter(row => (!eventType || row.event === eventType) && (!onlyFrame || row.frame_id === frame))
+            return {total: selected.length, items: selected.slice(offset, offset + 40)}
+          })
+        : getJson<EventPage>(apiUrl(`${base}?limit=40&offset=${offset}${eventType ? `&event=${eventType}` : ''}${onlyFrame ? `&frame_id=${frame}` : ''}`), abort.signal)
+      page
         .then(value => { if (!abort.signal.aborted) setEvents(value) })
         .catch(reason => { if (!abort.signal.aborted) setEventError(reason.message) })
     }
@@ -309,20 +331,20 @@ export default function App() {
         }}>{label}</button>)}
       </div></div>
       {notice && <div className="notice success" role="status"><span>{notice}</span><button aria-label="Dispensar mensagem" onClick={() => setNotice('')}>×</button></div>}
-      <section role="tabpanel" id="panel-simulation" aria-labelledby="view-simulation" hidden={view !== 'simulation'}>
+      {!published && <section role="tabpanel" id="panel-simulation" aria-labelledby="view-simulation" hidden={view !== 'simulation'}>
         {simulationInput && canWrite
           ? <Simulation key={videoId} input={simulationInput} visible={view === 'simulation'} onResult={openSimulationResult} onCompleted={refreshCatalogue}/>
           : <div className="lab-panel"><h2>Simulação indisponível</h2><p>{canWrite
             ? 'Para executar o rastreador, este vídeo precisa do original, das detecções e de uma configuração.'
             : 'Esta edição é para consulta. Execute novas simulações no laboratório local.'}</p></div>}
-      </section>
+      </section>}
       {localView && loadingRun && (!selectedRun || selectingSimulation) && <div className="run-controls" aria-hidden="true"><span className="skeleton-fill skeleton-execution"/><span className="skeleton-fill skeleton-package"/></div>}
       {localView && selectedRun && !selectingSimulation && <div className="run-controls">
         {videoRuns.length > 1 ? <PortalSelect label="Execução em análise" value={runId} onChange={setRunId}
           options={videoRuns.map(run => ({value:run.id, label:runLabel(run)}))}/>
           : <p className="current-run"><strong>Execução em análise</strong><span>{runLabel(selectedRun)}</span></p>}
-        {loadingRun && <span className="skeleton-fill skeleton-package" aria-hidden="true"/>}
-        {active && (error ? <div className="run-update" role="alert">{error} <button className="text-button" type="button" onClick={() => setReload(n => n + 1)}>Tentar novamente</button></div>
+        {!published && loadingRun && <span className="skeleton-fill skeleton-package" aria-hidden="true"/>}
+        {!published && active && (error ? <div className="run-update" role="alert">{error} <button className="text-button" type="button" onClick={() => setReload(n => n + 1)}>Tentar novamente</button></div>
           : <a className="package-download" href={apiUrl(`/api/runs/${encodeURIComponent(active.id)}/bundle`)} download>Baixar pacote <span aria-hidden="true">↓</span></a>)}
       </div>}
       <section className="results-panel" role="tabpanel" id="panel-results" aria-labelledby="view-results" hidden={view !== 'results'}>
@@ -359,7 +381,7 @@ export default function App() {
           <div className="viewer">
             <div className="viewer-toolbar"><div><h2 tabIndex={-1} ref={viewerHeading}>Vídeo e trajetórias</h2><span className="muted">{active.width} × {active.height} px</span></div><div className="overlay-options"><label><input type="checkbox" checked={boxes} onChange={e => setBoxes(e.target.checked)}/>Caixas</label><label><input type="checkbox" checked={trails} onChange={e => setTrails(e.target.checked)}/>Trilhas</label>{focusedEvent?.gt_box && <label><input type="checkbox" checked={reference} onChange={e => setReference(e.target.checked)}/>Marcação VISEM</label>}</div></div>
             <div className="stage" aria-busy={!playing && active.video_available && !ready && !frameError}>
-              {sequence && active.video_available && <VideoPlayback key={active.id} url={apiUrl(`/api/runs/${encodeURIComponent(active.id)}/video`)}
+              {sequence && active.video_available && <VideoPlayback key={active.id} url={videoUrl(active)}
                 data={sequence} playing={playing} frame={frame} speed={speed} boxes={boxes} trails={trails} trailLength={trailLength} selected={selected}
                 onReady={() => setVideoReady(true)} onFrame={next => {setFrame(next); if (onlyFrame) setOffset(0)}}
                 onStop={() => setPlaying(false)} onError={playbackFailure} onSelect={id => {setSelected(id); setSelectedEvent(null)}}/>}
@@ -428,7 +450,9 @@ export default function App() {
             </>}</div>
           </aside>
         </section>
-        <footer className="experiment-foot"><span>O mesmo espermatozoide pode gerar mais de uma trajetória quando seu ID é perdido.</span><details><summary>Configuração do rastreamento</summary><p>IoU {active.tracker.iou_threshold ?? '—'} · tolerância {active.tracker.max_age ?? '—'} imagens</p></details></footer>
+        <footer className="experiment-foot"><span>{published
+          ? <a href="https://zenodo.org/records/7293726">Vídeo original do VISEM-Tracking · CC BY 4.0</a>
+          : 'O mesmo espermatozoide pode gerar mais de uma trajetória quando seu ID é perdido.'}</span><details><summary>Configuração do rastreamento</summary><p>IoU {active.tracker.iou_threshold ?? '—'} · tolerância {active.tracker.max_age ?? '—'} imagens</p></details></footer>
         </div>
       </>}
     </main>
